@@ -22,12 +22,20 @@ Panel {
   ipcTarget: "toby.media"
 
   // Chromium-based apps register an MPRIS player per process whether or not
-  // anything is playing: an idle browser, and Spotify's embedded Chromium
-  // (chromium.instance<spotify pid>, alongside Spotify's real player). Those
-  // sit at Stopped with empty metadata, so hide any source that is neither
-  // playing nor carrying a track.
-  readonly property var players: (Mpris.players ? Mpris.players.values : [])
-    .filter(p => p && (p.isPlaying || !!p.trackTitle || !!p.trackArtist))
+  // anything is playing. Two kinds of row come out of that and neither is a
+  // source worth showing:
+  //  - an idle browser, Stopped with empty metadata: hide anything that is
+  //    neither playing nor carrying a track;
+  //  - Spotify's embedded Chromium (chromium.instance<spotify pid>, alongside
+  //    Spotify's real player), which mirrors the episode during a podcast and
+  //    so passes that test. Only the owning PID gives it away, and MprisPlayer
+  //    does not expose one, so media-keys.sh names those buses.
+  readonly property var allPlayers: Mpris.players ? Mpris.players.values : []
+  property var ghostBuses: []
+  readonly property var players: root.allPlayers
+    .filter(p => p && root.ghostBuses.indexOf(String(p.dbusName || "")) < 0
+      && (p.isPlaying || !!p.trackTitle || !!p.trackArtist))
+  onAllPlayersChanged: ghostTimer.restart()
   readonly property var activePlayer: root.pickActive()
   readonly property bool anyPlaying: root.activePlayer !== null && root.activePlayer.isPlaying
 
@@ -134,6 +142,31 @@ Panel {
 
   function refresh() {
     if (!readPinProc.running) readPinProc.running = true
+    ghostTimer.restart()
+  }
+
+  // Players come and go in bursts (an app registers two names at once), so
+  // settle first, and never drop a rescan that lands while one is running.
+  Timer {
+    id: ghostTimer
+    interval: 150
+    onTriggered: {
+      if (ghostProc.running) ghostTimer.restart()
+      else ghostProc.running = true
+    }
+  }
+
+  Process {
+    id: ghostProc
+    command: [root.scriptPath(), "ghosts"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var found = String(text).split("\n").filter(s => s !== "")
+        // Assigning an equal list would rebuild every row for nothing.
+        if (found.join("\n") !== root.ghostBuses.join("\n")) root.ghostBuses = found
+      }
+    }
   }
 
   Process {

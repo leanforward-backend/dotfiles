@@ -23,11 +23,30 @@ action="${1:-play-pause}"
 read_pin() { [[ -f $PIN_FILE ]] && tr -d '[:space:]' <"$PIN_FILE"; }
 read_recent() { [[ -f $RECENT_FILE ]] && tr -d '[:space:]' <"$RECENT_FILE"; }
 
+# Every MPRIS bus, split into real sources and ghosts. A ghost is the embedded
+# Chromium of an app that is already on the bus under its own name: Spotify
+# registers chromium.instance<spotify pid> next to org.mpris.MediaPlayer2.spotify.
+# Its metadata is no guide -- it sits Stopped and empty while music plays, but
+# mirrors the track (title "Spotify - Your Episodes", a track id, the right
+# length) during a podcast -- so go by ownership: a chromium.instance bus whose
+# process owns another MPRIS name too.
+scan_buses() {
+  busctl --user list --no-legend 2>/dev/null |
+    awk -v prefix="$MPRIS_PREFIX." -v want="$1" '
+      index($1, prefix) == 1 { pid[$1] = $2; owned[$2]++; order[++n] = $1 }
+      END {
+        for (i = 1; i <= n; i++) {
+          bus = order[i]
+          ghost = owned[pid[bus]] > 1 && bus ~ /\.chromium\.instance[0-9]+$/
+          if ((want == "ghost") == ghost) print bus
+        }
+      }'
+}
+
 # Bus names carry a per-process suffix for multi-instance players
 # (org.mpris.MediaPlayer2.chromium.instance81932), so match on the stem.
-# Several buses can share a stem, and some are empty placeholders: Spotify's
-# embedded Chromium registers chromium.instance<spotify pid>, always Stopped
-# with no track. Prefer the one playing, then one with a track, then any.
+# Several buses can share a stem, and an idle browser's is an empty
+# placeholder. Prefer the one playing, then one with a track, then any.
 find_bus() {
   local name="$1" quoted bus first="" with_track=""
   quoted=$(printf '%s' "$name" | sed 's/[][\.*^$(){}?+|\/]/\\&/g')
@@ -39,14 +58,14 @@ find_bus() {
       return 0
     fi
     [[ -z $with_track ]] && track_meta "$bus" | grep -q '"mpris:trackid"' && with_track=$bus
-  done < <(busctl --user list --no-legend 2>/dev/null | awk '{print $1}' |
+  done < <(scan_buses real |
     grep -E "^${MPRIS_PREFIX//./\\.}\.${quoted}(\.instance[0-9]+)?$")
   [[ -n ${with_track:-$first} ]] || return 1
   printf '%s' "${with_track:-$first}"
 }
 
 list_players() {
-  busctl --user list --no-legend 2>/dev/null | awk '{print $1}' |
+  scan_buses real |
     grep -E "^${MPRIS_PREFIX//./\\.}\.[^.]+(\.instance[0-9]+)?$"
 }
 
@@ -135,6 +154,11 @@ case "$action" in
     read_pin
     exit 0
     ;;
+  ghosts)
+    # For the bar widget, which sees bus names but not the PIDs behind them.
+    scan_buses ghost
+    exit 0
+    ;;
   cycle)
     # Pin the next source after the one the keys drive now, wrapping around.
     names=()
@@ -179,7 +203,7 @@ case "$action" in
   *)
     echo "usage: media-keys.sh [play-pause|next|previous] [player]" >&2
     echo "       media-keys.sh [forward|back] [seconds] [player]" >&2
-    echo "       media-keys.sh [pin <player>|unpin|target|recent [player]]" >&2
+    echo "       media-keys.sh [pin <player>|unpin|target|ghosts|recent [player]]" >&2
     exit 1
     ;;
 esac
