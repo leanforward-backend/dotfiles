@@ -154,6 +154,36 @@ Panel {
     }
   }
 
+  // ---- Rotate the 27" monitor ----
+  // rotate.sh finds the 27" 4K by model, flips it between portrait and
+  // landscape via hyprctl eval, and saves the choice for monitors.lua.
+  property bool rotateConnected: false
+  property bool rotatePortrait: false
+
+  function rotateScript() {
+    return Quickshell.env("HOME") + "/.config/omarchy/plugins/toby.monitor/rotate.sh"
+  }
+
+  function refreshRotate() {
+    if (!rotateReadProc.running && !rotateProc.running) rotateReadProc.running = true
+  }
+
+  function toggleRotate() {
+    if (rotateProc.running || !root.rotateConnected) return
+    rotateProc.command = [root.rotateScript(), "toggle"]
+    rotateProc.running = true
+  }
+
+  function applyRotateStatus(raw) {
+    try {
+      var status = JSON.parse(String(raw || "").trim())
+      root.rotateConnected = !!status.connected
+      root.rotatePortrait = !!status.portrait
+    } catch (e) {
+      // leave the last known state alone
+    }
+  }
+
   // ---- Extra dim ----
   // Software-dims every display below its hardware minimum through
   // hyprsunset's gamma control. 0 = normal, 80 = darkest we allow. The value
@@ -260,6 +290,7 @@ Panel {
     list.push("schedule")
     list.push("extradim")
     if (displays.length > 1) list.push("monitors")
+    if (rotateConnected) list.push("rotate")
     list.push("scale")
     list.push("textsize")
     return list
@@ -270,6 +301,7 @@ Panel {
     if (section === "nightlight") return 0  // single toggle row, like brightness
     if (section === "nightlightstrength") return 0  // slider sentinel at -1, like brightness
     if (section === "schedule") return 0    // single toggle row, like nightlight
+    if (section === "rotate") return 0      // single toggle row, like schedule
     if (section === "extradim") return 0    // slider sentinel at -1, like brightness
     if (section === "textsize") return 0    // slider sentinel at -1, like brightness
     if (section === "scale") return scaleValues ? scaleValues.length : 0
@@ -279,11 +311,11 @@ Panel {
 
   function sectionIsSingleRow(section) {
     // brightness, night light (+ strength, schedule), extra dim and text size are lone rows; scale presets sit horizontally.
-    return section === "brightness" || section === "nightlight" || section === "nightlightstrength" || section === "schedule" || section === "extradim" || section === "textsize" || section === "scale"
+    return section === "brightness" || section === "nightlight" || section === "nightlightstrength" || section === "schedule" || section === "rotate" || section === "extradim" || section === "textsize" || section === "scale"
   }
 
   function sectionFirstIndex(section) {
-    if (section === "brightness" || section === "nightlight" || section === "nightlightstrength" || section === "schedule" || section === "extradim" || section === "textsize") return -1
+    if (section === "brightness" || section === "nightlight" || section === "nightlightstrength" || section === "schedule" || section === "rotate" || section === "extradim" || section === "textsize") return -1
     return 0
   }
 
@@ -347,6 +379,10 @@ Panel {
       toggleDim()
       return
     }
+    if (focusSection === "rotate") {
+      toggleRotate()
+      return
+    }
     if (focusSection === "scale" && selectedIndex >= 0 && selectedIndex < scaleValues.length) {
       setScale(scaleValues[selectedIndex])
       return
@@ -369,7 +405,7 @@ Panel {
     var count = sectionCount(focusSection)
     if (sectionIsSingleRow(focusSection)) {
       // brightness/night light/text size use the -1 sentinel; scale clamps into the presets.
-      if (focusSection === "brightness" || focusSection === "nightlight" || focusSection === "nightlightstrength" || focusSection === "schedule" || focusSection === "extradim" || focusSection === "textsize") selectedIndex = -1
+      if (focusSection === "brightness" || focusSection === "nightlight" || focusSection === "nightlightstrength" || focusSection === "schedule" || focusSection === "rotate" || focusSection === "extradim" || focusSection === "textsize") selectedIndex = -1
       else if (selectedIndex < 0 || selectedIndex >= count) selectedIndex = 0
       return
     }
@@ -553,6 +589,7 @@ Panel {
     refresh()
     refreshDim()
     refreshSchedule()
+    refreshRotate()
     refreshNightlightTemp()
     // Re-apply the saved extra dim: hyprsunset forgets gamma on restart.
     dimRestoreProc.running = true
@@ -566,6 +603,7 @@ Panel {
       refresh()
       refreshDim()
       refreshSchedule()
+      refreshRotate()
       refreshNightlightTemp()
       if (brightnessAvailable) {
         focusSection = "brightness"
@@ -592,6 +630,7 @@ Panel {
     repeat: true
     onTriggered: {
       root.refresh()
+      root.refreshRotate()
       root.refreshNightlightTemp()
     }
   }
@@ -747,6 +786,26 @@ Panel {
       waitForEnd: true
       onStreamFinished: root.applyScheduleStatus(text)
     }
+  }
+
+  // ---- Rotate processes ----
+  Process {
+    id: rotateReadProc
+    command: [root.rotateScript(), "status"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyRotateStatus(text)
+    }
+  }
+
+  Process {
+    id: rotateProc
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyRotateStatus(text)
+    }
+    // The layout changed; re-read monitor state so the DISPLAYS list follows.
+    onRunningChanged: if (!running) root.refresh()
   }
 
   // Applies text size via the CLI, which rewrites the shell override file;
@@ -1302,6 +1361,93 @@ Panel {
                 display: modelData
                 rowIndex: index
               }
+            }
+          }
+
+          // ---------- Rotate 27" ----------
+          // Shown only while the 27" 4K is plugged in; click (or Enter) flips
+          // it between portrait and landscape via rotate.sh.
+          PanelSeparator {
+            visible: root.rotateConnected
+            foreground: root.bar.foreground
+          }
+
+          CursorSurface {
+            id: rotateRow
+            visible: root.rotateConnected
+            width: parent.width
+            height: rotateInner.implicitHeight + Style.spacing.xl
+            hasCursor: root.cursorActive && root.focusSection === "rotate" && root.selectedIndex === -1
+            onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(rotateRow)
+            current: root.rotatePortrait
+            foreground: root.bar.foreground
+            fill: Style.hoverFillFor(root.bar.foreground, Color.accent)
+            currentFill: Style.selectedFillFor(root.bar.foreground, Color.accent)
+
+            Row {
+              id: rotateInner
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.leftMargin: Style.space(6)
+              anchors.rightMargin: Style.space(6)
+              spacing: Style.space(8)
+
+              Text {
+                text: "󰑵"
+                color: root.bar.foreground
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.title
+                width: Style.space(22)
+                horizontalAlignment: Text.AlignHCenter
+                anchors.verticalCenter: parent.verticalCenter
+              }
+
+              Column {
+                width: parent.width - Style.space(22) - Style.space(14) - Style.space(16)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.space(1)
+
+                Text {
+                  text: "Rotate 27\u2033 monitor"
+                  color: root.bar.foreground
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                  elide: Text.ElideRight
+                  width: parent.width
+                }
+
+                Text {
+                  text: root.rotatePortrait ? "Portrait \u2014 click for landscape" : "Landscape \u2014 click for portrait"
+                  color: Qt.darker(root.bar.foreground, 1.4)
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.caption
+                  elide: Text.ElideRight
+                  width: parent.width
+                }
+              }
+
+              Text {
+                text: root.rotatePortrait ? "󰄬" : ""
+                color: root.bar.foreground
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.subtitle
+                width: Style.space(14)
+                horizontalAlignment: Text.AlignRight
+                anchors.verticalCenter: parent.verticalCenter
+              }
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onContainsMouseChanged: if (containsMouse && !root.reflowingText) {
+                root.cursorActive = true
+                root.focusSection = "rotate"
+                root.selectedIndex = -1
+              }
+              onClicked: root.toggleRotate()
             }
           }
 

@@ -30,4 +30,5 @@ export PATH="$PATH:$HOME/.dotnet/tools"
 
 # opencode
 export PATH=/home/s/.opencode/bin:$PATH
-. "$HOME/.cargo/env"
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+export NODE_OPTIONS="--no-webstorage"
