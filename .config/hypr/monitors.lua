@@ -1,6 +1,42 @@
+-- Scale, resolution and arrangement are set from the monitor panel in the top
+-- bar, as are refresh rate and rotation, and saved for each monitor in
+-- ~/.local/state/omarchy/monitors/settings. This file is for what the panel
+-- doesn't cover, and it loads after Omarchy's defaults. A choice made in the
+-- panel still wins for that monitor, unless the panel's choices are switched
+-- off below.
+--
 -- See https://wiki.hypr.land/Configuring/Basics/Monitors/
 -- List current monitors and supported resolutions with: hyprctl monitors all
 
+-- Ignore the monitor panel's saved choices, so this file alone sets every
+-- monitor, such as to keep the same setup in your dotfiles across machines.
+-- The panel's changes then last only until Hyprland reloads. With the panel
+-- off, match a monitor by its description rather than the port it's in:
+-- hl.monitor({ output = "desc:Dell Inc. DELL U2723QE", mode = "preferred", position = "auto", scale = 1.5 })
+-- omarchy_monitor_panel_settings = false
+
+-- Scale every monitor without a choice of its own (Omarchy picks "auto").
+-- hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.6 })
+
+-- GTK and XWayland scale, a whole number (Omarchy sets 2 until a scale is
+-- chosen in the panel, then follows the lowest monitor scale).
+-- hl.env("GDK_SCALE", "1")
+
+-- Keep a monitor off, such as the phantom output an Apple 6K XDR can show.
+-- hl.monitor({ output = "DP-3", disabled = true })
+
+-- Run a mode the panel doesn't offer: a resolution below 1080p or of another
+-- shape, a fast rate at a resolution other than the current one, or a scale
+-- outside its presets.
+-- hl.monitor({ output = "DP-2", mode = "2560x1440@144", position = "auto", scale = 1.5 })
+
+-- 10-bit color.
+-- hl.monitor({ output = "DP-2", mode = "preferred", position = "auto", scale = 1, bitdepth = 10 })
+
+-- Variable refresh rate (0 = off, 1 = always, 2 = fullscreen only, 3 = fullscreen games/video).
+-- hl.config({ misc = { vrr = 2 } })
+
+-- Kept from your earlier monitors.lua, which is saved as monitors.lua.bak.1796597430.
 local omarchy_gdk_scale = 1
 
 hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
@@ -57,113 +93,31 @@ if hostname() == "s" and not is_laptop() then
   -- monitor's rotation: without transform = 3 every tap lands one corner clockwise off.
   hl.device({ name = "ilitek-multi-touch-v5103", output = "HDMI-A-1", transform = 3 })
 else
-  -- Desk layout, left to right: laptop | 27" 4K (DP) | 27" 4K or Samsung ultrawide (HDMI).
-  -- Positions are explicit, in logical pixels (mode width / scale), so each
-  -- screen starts where the previous one ends.
+  -- Laptop. Arrangement and rotation are set by dragging and right-clicking
+  -- in the Display panel's layout map (toby.monitor, built on Omarchy's), which
+  -- saves them per physical monitor in ~/.local/state/omarchy/monitors/settings
+  -- and reapplies them whenever a monitor arrives. The rules below are only the
+  -- defaults for a monitor that has nothing saved yet.
 
-  local state = os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")
-
-  -- Each 27" has its own orientation, toggled from the Display panel
-  -- (toby.monitor/rotate.sh), which saves 0 (landscape) or 1/3 (portrait) to
-  -- rotate-<port> and reloads Hyprland so this layout is recomputed. <port> is
-  -- the port type, HDMI or DP, not the connector: the USB-C ports hang off both
-  -- GPUs, so the same screen shows up as DP-1 or DP-2 depending on the port and
-  -- the GPU mode. Keep rotate_key() in step with rotate.sh.
-  local function rotate_key(connector, dp_count)
-    if connector:find("^HDMI") then return "HDMI" end
-    if dp_count > 1 then return connector end -- both 27"s on USB-C: fall back to the connector
-    return "DP"
-  end
-
-  local function saved_rotation(key, default)
-    local file = io.open(state .. "/omarchy/rotate-" .. key, "r")
-    if not file then return default end
-    local value = tonumber(file:read("*l") or "")
-    file:close()
-    if value == 0 or value == 1 or value == 3 then return value end
-    return default
-  end
-
-  -- Laptop panel: 2560x1600 at 1.6 = 1600 wide. Matched by panel ID because the
-  -- connector name flips between eDP-1 and eDP-2 with the hybrid GPU mode.
-  -- The Zephyrus G16's panel is the Samsung OLED; a rule for a panel that
-  -- isn't present does nothing.
-  local laptop_scale = 1.6
-  local laptop_w = math.floor(2560 / laptop_scale + 0.5)
+  -- Laptop panel: 2560x1600 at 1.6. Matched by panel ID because the connector
+  -- name flips between eDP-1 and eDP-2 with the hybrid GPU mode. The Zephyrus
+  -- G16's panel is the Samsung OLED; a rule for a panel that isn't present
+  -- does nothing.
   for _, panel in ipairs({ "desc:Samsung Display Corp. ATNA60DL01-0", "desc:BOE 0x0AD5" }) do
-    hl.monitor({ output = panel, mode = "preferred", position = "0x0", scale = laptop_scale })
+    hl.monitor({ output = panel, mode = "preferred", position = "0x0", scale = 1.6 })
   end
 
-  -- The two 27" 4K screens are the same model with the same blank serial, so
-  -- their descriptions are identical: the connector is the only thing that
-  -- tells them apart. Find the connectors whose EDID names the model (only
-  -- connected outputs have an EDID). DP sorts before HDMI, so the USB-C screen
-  -- sits left and the HDMI screen right. Swapping the cables swaps their
-  -- saved orientations.
-  local function connectors_27()
-    local list = {}
-    local p = io.popen("grep -lsa 27C4KPDW /sys/class/drm/card*-*/edid")
-    if not p then return list end
-    for path in p:lines() do
-      local name = path:match("/card%d+%-(.-)/edid$")
-      if name then table.insert(list, name) end
-    end
-    p:close()
-    table.sort(list, function(a, b)
-      local ah, bh = a:find("^HDMI") ~= nil, b:find("^HDMI") ~= nil
-      if ah ~= bh then return bh end
-      return a < b
-    end)
-    return list
-  end
+  -- The two 27" 4K screens (same model, same blank serial, so one rule covers
+  -- both; the panel tells them apart).
+  hl.monitor({ output = "desc:Guangxi Century Innovation Display Electronics Co. Ltd 27C4KPDW", mode = "preferred", position = "auto-right", scale = 1.5 })
 
-  -- 27" 4K at 1.5: 1440 wide in portrait, 2560 in landscape.
-  local x = laptop_w
-  local hdmi_is_27 = false
-  local list_27 = connectors_27()
-  local dp_count = 0
-  for _, connector in ipairs(list_27) do
-    if not connector:find("^HDMI") then dp_count = dp_count + 1 end
-  end
-  for _, connector in ipairs(list_27) do
-    if connector == "HDMI-A-1" then hdmi_is_27 = true end
-    local rotation = saved_rotation(rotate_key(connector, dp_count), 0)
-    hl.monitor({ output = connector, mode = "preferred", position = x .. "x0", scale = 1.5, transform = rotation })
-    x = x + ((rotation % 2 == 1) and math.floor(2160 / 1.5 + 0.5) or math.floor(3840 / 1.5 + 0.5))
-  end
-
-  -- Samsung ultrawide, right of the 27". Pinned to its 75 Hz mode: "preferred"
-  -- picks the EDID's 60 Hz default. Skipped when a 27" is on the HDMI port.
-  if not hdmi_is_27 then
-    hl.monitor({ output = "HDMI-A-1", mode = "3440x1440@75", position = x .. "x0", scale = panel_scale("HDMI-A-1", 1) })
-  end
-
-  -- The desktop's 1080p side touch screen, when plugged into the laptop: portrait,
-  -- same orientation as on the desktop. Listed after the HDMI-A-1 rule so it
-  -- overrides that rule's ultrawide mode when this screen is on that port.
-  hl.monitor({ output = "desc:XXX AAA", mode = "1920x1080@60", position = x .. "x0", scale = 1, transform = 3 })
+  -- The desktop's 1080p side touch screen, when plugged into the laptop:
+  -- portrait, same orientation as on the desktop.
+  hl.monitor({ output = "desc:XXX AAA", mode = "1920x1080@60", position = "auto-right", scale = 1, transform = 3 })
   -- Its touch panel (USB), as on the desktop: pinned to that screen, with the screen's rotation.
   -- Without this rule, touches go to whichever screen has focus, unrotated. The rule does nothing
   -- while the panel is unplugged. The laptop has one HDMI port, so the screen is always HDMI-A-1.
   hl.device({ name = "ilitek-multi-touch-v5103", output = "HDMI-A-1", transform = 3 })
-
-  -- The layout above is worked out once, from the screens connected when the
-  -- config loads. Plugging, unplugging or re-enumerating a screen (a USB-C
-  -- screen moving between DP-1 and DP-2) would leave the old positions in
-  -- place, with a gap the cursor can't cross. Reload after any monitor change
-  -- so it's recomputed. The events of one replug arrive in a burst; only the
-  -- last one's timer reloads. A reload adds no monitors, so it can't loop.
-  local layout_generation = 0
-  local function relayout_soon()
-    layout_generation = layout_generation + 1
-    local mine = layout_generation
-    hl.timer(function()
-      if mine ~= layout_generation then return end
-      hl.exec_cmd("omarchy-hyprland-reload-guard paused || hyprctl reload")
-    end, { type = "oneshot", timeout = 1500 })
-  end
-  hl.on("monitor.added", relayout_soon)
-  hl.on("monitor.removed", relayout_soon)
 end
 
 -- Unity Editor has no internal UI scaling on Linux, so its size follows this
@@ -171,8 +125,3 @@ end
 -- 0.8 gives a 4300x1800 logical grid (both integers, so no fractional blur).
 -- hl.monitor({ output = "HDMI-A-1", mode = "preferred", position = "auto-right", scale = 0.8 })
 
--- Configure a specific monitor.
--- hl.monitor({ output = "DP-2", mode = "2560x1440@144", position = "0x0", scale = 1 })
-
--- Portrait/rotated secondary monitor (transform: 1 = 90°, 3 = 270°).
--- hl.monitor({ output = "DP-2", mode = "preferred", position = "auto", scale = 1, transform = 1 })

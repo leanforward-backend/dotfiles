@@ -1,27 +1,60 @@
 {
-  "version": 1,
-  "idle": {
-    "screensaver": 3600,
-    "lock": 7200
-  },
   "bar": {
-    "position": "top",
-    "transparent": false,
     "layout": {
+      "center": [
+        {
+          "format": "ddd d MMM HH:mm",
+          "formatAlt": "d MMMM 'W'ww yyyy",
+          "id": "omarchy.clock",
+          "verticalFormat": "HH\n—\nmm"
+        }
+      ],
+      "centerBegin": [
+        {
+          "alwaysShow": true,
+          "id": "toby.indicators"
+        }
+      ],
+      "centerEnd": [
+        {
+          "cities": [
+            {
+              "name": "NSW",
+              "zone": "Australia/NSW"
+            },
+            {
+              "name": "Los Angeles",
+              "zone": "America/Los_Angeles"
+            },
+            {
+              "name": "New York",
+              "zone": "America/New_York"
+            },
+            {
+              "name": "London",
+              "zone": "Europe/London"
+            },
+            {
+              "name": "Dubai",
+              "zone": "Asia/Dubai"
+            }
+          ],
+          "id": "omarchy.elsewhen"
+        },
+        {
+          "id": "tslik.weather",
+          "unit": "metric"
+        },
+        {
+          "id": "omarchy.system-update"
+        }
+      ],
       "left": [
         {
           "id": "toby.menu"
         },
         {
           "id": "omarchy.workspaces"
-        }
-      ],
-      "center": [
-        {
-          "id": "omarchy.clock",
-          "format": "ddd d MMM HH:mm",
-          "formatAlt": "d MMMM 'W'ww yyyy",
-          "verticalFormat": "HH\n—\nmm"
         }
       ],
       "right": [
@@ -47,6 +80,9 @@
           "id": "toby.monitor"
         },
         {
+          "id": "omarchy.mv7plus"
+        },
+        {
           "id": "omarchy.audio"
         },
         {
@@ -59,54 +95,24 @@
           "id": "omarchy.power"
         }
       ],
-      "centerBegin": [
-        {
-          "id": "toby.indicators",
-          "alwaysShow": true
-        }
-      ],
-      "centerEnd": [
-        {
-          "id": "omarchy.elsewhen",
-          "cities": [
-            {
-              "name": "NSW",
-              "zone": "Australia/NSW"
-            },
-            {
-              "name": "Los Angeles",
-              "zone": "America/Los_Angeles"
-            },
-            {
-              "name": "New York",
-              "zone": "America/New_York"
-            },
-            {
-              "name": "London",
-              "zone": "Europe/London"
-            },
-            {
-              "name": "Dubai",
-              "zone": "Asia/Dubai"
-            }
-          ]
-        },
-        {
-          "id": "tslik.weather",
-          "unit": "metric"
-        },
-        {
-          "id": "omarchy.system-update"
-        }
-      ],
       "tray": []
-    }
+    },
+    "position": "top",
+    "transparent": false
   },
-  "plugins": [],
+  "cloneSourceRestores": [
+    "toby.menu"
+  ],
   "disabledPlugins": [
     "omarchy.menu"
   ],
-  "cloneSourceRestores": [
-    "toby.menu"
-  ]
+  "dock": {
+    "visibility": "hidden"
+  },
+  "idle": {
+    "lock": 7200,
+    "screensaver": 3600
+  },
+  "plugins": [],
+  "version": 1
 }
