@@ -37,5 +37,15 @@
     "when": "omarchy-cmd-present antigravity-ide",
     "checked": "[[ \"$(omarchy-default-editor)\" == \"antigravity-ide\" ]]",
     "action": "mkdir -p ~/.local/state/omarchy/defaults && printf 'antigravity-ide\\n' > ~/.local/state/omarchy/defaults/editor && omarchy-notification-send -i ~/.local/share/icons/hicolor/1024x1024/apps/antigravity-ide.png 'Antigravity IDE is now the default editor'"
-  }
+  },
+
+  // Setup > Language is removed on purpose. Its rows (one per language,
+  // labelled with the native name) are searchable from the top of the menu
+  // and apply on Enter, with no confirmation. On 2026-11-26, Super+Space then
+  // "git" lost the "g" to Super+G (Toggle window grouping) and "it" + Enter
+  // switched the whole session to Italiano. A `when` guard alone doesn't
+  // help: search loads provider rows even when their parent is hidden. This
+  // override has no provider, which stops the rows loading at all.
+  // To change language, run `omarchy language <code>` in a terminal.
+  "setup.language": {"label": "Language", "when": "false"}
 }
