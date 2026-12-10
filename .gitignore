@@ -17,3 +17,20 @@
 .config/omarchy/plugins/toby.menu/Menu.qml
 .config/omarchy/plugins/toby.menu/MenuModel.js
 .config/omarchy/plugins/toby.menu/BarWidget.qml
+
+# Per-machine terminal configs. Omarchy's font and text size tools edit them in
+# place; each holds only the font lines and includes the tracked base file.
+# link.sh seeds a missing one from seed/.
+.config/foot/foot.ini
+.config/alacritty/alacritty.toml
+.config/ghostty/config
+.config/kitty/kitty.conf
+
+# State the apps write themselves, not config.
+.config/btop/btop.conf
+.config/btop/themes/current.theme
+.config/omarchy/media-target
+.config/omarchy/defaults/dictation.lock
+
+# Omarchy's stock example hooks and templates. Omarchy skips *.sample.
+*.sample

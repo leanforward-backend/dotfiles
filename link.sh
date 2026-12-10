@@ -48,6 +48,7 @@ while IFS= read -r rel; do
   case "$rel" in
     link.sh | .gitignore | README* | LICENSE*) continue ;;
     .githooks/*) continue ;;
+    seed/*) continue ;;
     *.bak.*) continue ;;
   esac
 
@@ -95,6 +96,32 @@ while IFS= read -r rel; do
   echo "linked:    $rel"
   linked=$((linked + 1))
 done < <(git ls-files)
+
+# Per-machine files: tools rewrite them in place (Omarchy's font and text size
+# controls, for one), so each machine keeps its own untracked, gitignored copy.
+# seed/<path> is the starting copy for $HOME/<path>. A machine's existing copy
+# is never overwritten; one is only written when missing or a broken link (the
+# file used to be tracked, and the pull that untracked it removed the target).
+# Seeds that are symlinks are copied as links (cp -P), so keep them relative.
+while IFS= read -r seed_rel; do
+  rel="${seed_rel#seed/}"
+  dst="$HOME/$rel"
+
+  if [ -e "$dst" ]; then
+    already=$((already + 1))
+    continue
+  fi
+
+  linked=$((linked + 1))
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "would seed:             $rel"
+    continue
+  fi
+  mkdir -p "$(dirname "$dst")"
+  rm -f "$dst"
+  cp -P "$REPO/$seed_rel" "$dst"
+  echo "seeded:    $rel"
+done < <(git ls-files seed)
 
 if [ "$QUIET" -eq 1 ] && [ "$linked" -eq 0 ]; then
   exit 0

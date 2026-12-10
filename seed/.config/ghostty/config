@@ -1,0 +1,8 @@
+# Per-machine: Omarchy's font and text size tools edit the font lines below in
+# place. Shared settings live in base.conf (dotfiles repo).
+config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"
+config-file = ?"~/.config/ghostty/base.conf"
+
+font-family = "JetBrainsMono Nerd Font"
+font-style = Regular
+font-size = 11
